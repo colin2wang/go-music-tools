@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Terminal, Wifi, ListChecks, Square } from 'lucide-vue-next'
+import { Terminal, Wifi, ListChecks, Square, Trash2 } from 'lucide-vue-next'
 import { useLogStore } from '@/stores/logs'
 import { useTaskStore } from '@/stores/task'
 import LogToolbar from './LogToolbar.vue'
@@ -119,11 +119,8 @@ onBeforeUnmount(() => {
           @click="activeTab = 'tasks'"
         >
           <ListChecks :size="13" /> {{ t('task.tabTitle') }}
-          <span
-            v-if="tasks.activeCount"
-            class="rounded-full bg-[rgba(34,211,238,0.16)] px-1.5 py-0.5 text-[9.5px] text-[var(--brand-300)]"
-          >
-            {{ tasks.activeCount }}
+          <span class="rounded-full bg-[rgba(34,211,238,0.16)] px-1.5 py-0.5 text-[9.5px] text-[var(--brand-300)]">
+            {{ t('task.activeSuffix', { n: tasks.activeCount }) }}
           </span>
         </button>
         <button
@@ -153,15 +150,24 @@ onBeforeUnmount(() => {
         </span>
         <template v-if="logs.expanded">
           <LogToolbar v-if="activeTab === 'logs'" />
-          <button
-            v-else
-            type="button"
-            class="ghost-button flex h-7 items-center gap-1.5 px-3 text-[11.5px]"
-            :disabled="!tasks.running"
-            @click="tasks.cancelAll()"
-          >
-            <Square :size="12" /> {{ t('task.cancelAll') }}
-          </button>
+          <template v-else>
+            <button
+              type="button"
+              class="ghost-button flex h-7 items-center gap-1.5 px-3 text-[11.5px]"
+              :disabled="!tasks.activeTasks.length && !tasks.queuedTasks.length"
+              @click="tasks.cancelAll()"
+            >
+              <Square :size="12" /> {{ t('task.cancelAll') }}
+            </button>
+            <button
+              type="button"
+              class="ghost-button flex h-7 items-center gap-1.5 px-3 text-[11.5px]"
+              :disabled="!tasks.finishedTasks.length"
+              @click="tasks.clearFinished()"
+            >
+              <Trash2 :size="12" /> {{ t('task.clearFinished') }}
+            </button>
+          </template>
         </template>
         <button
           v-else

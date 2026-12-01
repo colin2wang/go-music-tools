@@ -328,9 +328,8 @@ func (m *Manager) kickDispatch() {
 	}
 }
 
-// Cancel 取消全部通道中正在运行的任务（顶栏按钮与退出流程复用）。
-func (m *Manager) Cancel() bool {
-	m.mu.Lock()
+// cancelRunningLocked 取消全部通道中正在运行的任务，返回进度快照。调用方持有 m.mu。
+func (m *Manager) cancelRunningLocked() []Progress {
 	var progresses []Progress
 	for _, lane := range laneOrder {
 		lr := m.lanes[lane]
@@ -345,6 +344,13 @@ func (m *Manager) Cancel() bool {
 		}
 		progresses = append(progresses, lr.current.progress)
 	}
+	return progresses
+}
+
+// Cancel 只取消全部通道中正在运行的任务（退出流程使用）。
+func (m *Manager) Cancel() bool {
+	m.mu.Lock()
+	progresses := m.cancelRunningLocked()
 	emit := m.emit
 	m.mu.Unlock()
 	if emit != nil {
@@ -353,6 +359,29 @@ func (m *Manager) Cancel() bool {
 		}
 	}
 	return len(progresses) > 0
+}
+
+// CancelAll 取消全部运行中的任务，并移除全部排队中的任务。
+// 两件事在同一把锁内完成，只推一次队列快照，避免 UI 出现中间态。
+func (m *Manager) CancelAll() bool {
+	m.mu.Lock()
+	progresses := m.cancelRunningLocked()
+	queued := m.clearQueueLocked()
+	var snap QueueSnapshot
+	if queued > 0 {
+		snap = m.snapshotLocked()
+	}
+	emit := m.emit
+	m.mu.Unlock()
+	if emit != nil {
+		for _, p := range progresses {
+			emit(EventTaskProgress, p)
+		}
+		if queued > 0 {
+			emit(EventTaskQueued, snap)
+		}
+	}
+	return len(progresses) > 0 || queued > 0
 }
 
 // CancelByID 只取消指定任务：运行中发取消信号，排队中则直接移出队列。
@@ -446,9 +475,8 @@ func (m *Manager) RemoveQueued(taskID string) bool {
 	return removed
 }
 
-// ClearQueue 清空全部通道中等待的任务，返回清除的数量。
-func (m *Manager) ClearQueue() int {
-	m.mu.Lock()
+// clearQueueLocked 清空全部通道的等待队列，返回移除数量。调用方持有 m.mu。
+func (m *Manager) clearQueueLocked() int {
 	n := 0
 	for _, lane := range laneOrder {
 		lr := m.lanes[lane]
@@ -461,6 +489,55 @@ func (m *Manager) ClearQueue() int {
 		}
 		lr.queue = nil
 	}
+	return n
+}
+
+// ClearQueue 清空全部通道中等待的任务，返回清除的数量。
+func (m *Manager) ClearQueue() int {
+	m.mu.Lock()
+	n := m.clearQueueLocked()
+	var snap QueueSnapshot
+	if n > 0 {
+		snap = m.snapshotLocked()
+	}
+	emit := m.emit
+	m.mu.Unlock()
+	if n > 0 && emit != nil {
+		emit(EventTaskQueued, snap)
+	}
+	return n
+}
+
+// isFinishedStatus 判断任务是否已结束（与前端注册表分段判定一致）。
+func isFinishedStatus(status string) bool {
+	switch status {
+	case TaskStatusDone, TaskStatusFailed, TaskStatusCancelled, TaskStatusRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// ClearFinished 清除注册表中所有已结束的任务，返回清除数量。
+// 运行中、排队中的任务与 Status() 兼容视图保持不变。
+func (m *Manager) ClearFinished() int {
+	m.mu.Lock()
+	kept := m.order[:0]
+	n := 0
+	for _, id := range m.order {
+		e := m.entries[id]
+		if e == nil {
+			continue
+		}
+		if isFinishedStatus(e.Status) {
+			delete(m.entries, id)
+			delete(m.retries, id)
+			n++
+			continue
+		}
+		kept = append(kept, id)
+	}
+	m.order = kept
 	var snap QueueSnapshot
 	if n > 0 {
 		snap = m.snapshotLocked()

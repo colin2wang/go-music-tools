@@ -193,6 +193,107 @@ func TestManagerClearQueue(t *testing.T) {
 	close(block)
 }
 
+func TestManagerCancelAllCancelsRunningAndQueues(t *testing.T) {
+	m := NewManager(nil)
+	defer m.Close()
+	workStarted := make(chan struct{})
+	workID, err := m.Start("download:song", 1, func(ctx context.Context, _ *Reporter) error {
+		close(workStarted)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-workStarted
+
+	ooStarted := make(chan struct{})
+	ooID, err := m.Start("oomusic:single", 1, func(ctx context.Context, _ *Reporter) error {
+		close(ooStarted)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-ooStarted
+
+	queuedID, err := m.Start("download:album", 1, func(context.Context, *Reporter) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !m.CancelAll() {
+		t.Fatal("存在运行中或排队中任务时 CancelAll 应返回 true")
+	}
+	if len(m.Queued()) != 0 {
+		t.Fatalf("排队任务未被移除: %+v", m.Queued())
+	}
+	waitEntry(t, m, workID, func(e TaskEntry) bool { return e.Status == TaskStatusCancelled })
+	waitEntry(t, m, ooID, func(e TaskEntry) bool { return e.Status == TaskStatusCancelled })
+	if e := entryOf(t, m, queuedID); e.Status != TaskStatusRemoved {
+		t.Fatalf("排队任务应标记为已移除: %+v", e)
+	}
+	if m.CancelAll() {
+		t.Fatal("没有活跃任务时 CancelAll 应返回 false")
+	}
+}
+
+func TestManagerClearFinishedKeepsActiveTasks(t *testing.T) {
+	m := NewManager(nil)
+	defer m.Close()
+	finishedID, err := m.Start("first", 1, func(context.Context, *Reporter) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, m)
+
+	release := make(chan struct{})
+	started := make(chan struct{})
+	runningID, err := m.Start("download:song", 1, func(context.Context, *Reporter) error {
+		close(started)
+		<-release
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+
+	removedID, err := m.Start("download:album", 1, func(context.Context, *Reporter) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.RemoveQueued(removedID) {
+		t.Fatal("准备已移除任务失败")
+	}
+	queuedID, err := m.Start("download:playlist", 1, func(context.Context, *Reporter) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := m.ClearFinished(); n != 2 {
+		t.Fatalf("清理数量错误: n=%d, 期望 2", n)
+	}
+	for _, e := range m.Board().Tasks {
+		if e.TaskID == finishedID || e.TaskID == removedID {
+			t.Fatalf("已结束任务未被清除: %+v", e)
+		}
+	}
+	if e := entryOf(t, m, runningID); e.Status != TaskStatusRunning {
+		t.Fatalf("运行中任务不应被清除: %+v", e)
+	}
+	if e := entryOf(t, m, queuedID); e.Status != TaskStatusQueued {
+		t.Fatalf("排队中任务不应被清除: %+v", e)
+	}
+	if p := m.Status(); p.TaskID != runningID || p.Done {
+		t.Fatalf("Status() 兼容视图被破坏: %+v", p)
+	}
+
+	close(release)
+	waitEntry(t, m, queuedID, func(e TaskEntry) bool { return e.Status == TaskStatusDone })
+}
+
 func TestManagerLanesRunIndependently(t *testing.T) {
 	m := NewManager(nil)
 	defer m.Close()

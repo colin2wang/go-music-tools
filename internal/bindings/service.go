@@ -149,8 +149,11 @@ func (s *Service) start(kind string, total int, fn task.TaskFunc, opts ...task.S
 
 func (s *Service) ConfigPath() string { return s.deps.Config.Path() }
 
-// CancelTask 取消两条通道中全部正在运行的任务（顶栏按钮与退出流程复用）。
+// CancelTask 只取消两条通道中正在运行的任务，供退出流程与旧调用方使用。
 func (s *Service) CancelTask() bool { return s.tasks.Cancel() }
+
+// CancelAll 取消全部运行中的任务，并移除全部排队中的任务（任务面板「全部取消」）。
+func (s *Service) CancelAll() bool { return s.tasks.CancelAll() }
 
 // CancelTaskByID 只取消指定任务：运行中发取消信号，排队中直接移出队列。
 func (s *Service) CancelTaskByID(taskID string) bool { return s.tasks.CancelByID(taskID) }
@@ -168,6 +171,9 @@ func (s *Service) RemoveQueuedTask(taskID string) bool { return s.tasks.RemoveQu
 
 // ClearTaskQueue 清空全部等待中的任务，返回清除的数量。
 func (s *Service) ClearTaskQueue() int { return s.tasks.ClearQueue() }
+
+// ClearFinished 清除注册表中全部已结束的任务，返回清除数量（「清空已完成」）。
+func (s *Service) ClearFinished() int { return s.tasks.ClearFinished() }
 
 func (s *Service) Close() error {
 	s.tasks.Cancel()

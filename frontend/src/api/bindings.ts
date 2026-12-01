@@ -68,9 +68,11 @@ export const bindings = {
   getTaskQueue: () => call<TaskQueueSnapshot>('GetTaskQueue'),
   removeQueuedTask: (taskID: string) => call<boolean>('RemoveQueuedTask', taskID),
   clearTaskQueue: () => call<number>('ClearTaskQueue'),
+  clearFinished: () => call<number>('ClearFinished'),
   getTaskHistory: (limit: number) => call<TaskRecord[]>('GetTaskHistory', limit),
-  // CancelTask 现在取消两条通道里全部运行中的任务。
+  // CancelTask 只取消运行中的任务（退出流程）；UI 用 CancelAll 同时移除排队任务。
   cancelTask: () => call<boolean>('CancelTask'),
+  cancelAll: () => call<boolean>('CancelAll'),
   cancelTaskById: (taskID: string) => call<boolean>('CancelTaskByID', taskID),
   retryFailedItems: (taskID: string) => call<string>('RetryFailedItems', taskID),
   openDownloadDir: () => call<void>('OpenDownloadDir'),

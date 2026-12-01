@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import {
-  ListChecks, Trash2, Square, Inbox, CheckCircle2, AlertCircle, Info,
-} from 'lucide-vue-next'
+import { Inbox, CheckCircle2, AlertCircle, Info } from 'lucide-vue-next'
 import { useTaskStore } from '@/stores/task'
 import TaskCard from './TaskCard.vue'
 
@@ -19,32 +17,6 @@ const noticeText = computed(() => {
 
 <template>
   <div class="board">
-    <div class="board-toolbar">
-      <div class="flex items-center gap-2 text-[12px] font-semibold text-[var(--text-primary)]">
-        <ListChecks :size="14" class="text-[var(--brand-300)]" />
-        {{ t('task.boardTitle') }}
-        <span class="active-chip">{{ t('task.activeSuffix', { n: tasks.activeCount }) }}</span>
-      </div>
-      <div class="ml-auto flex items-center gap-1.5">
-        <button
-          type="button"
-          class="board-button"
-          :disabled="!tasks.running"
-          @click="tasks.cancelAll()"
-        >
-          <Square :size="10" /> {{ t('task.cancelAll') }}
-        </button>
-        <button
-          type="button"
-          class="board-button"
-          :disabled="!tasks.queuedTasks.length"
-          @click="tasks.clearQueue()"
-        >
-          <Trash2 :size="11" /> {{ t('task.clearQueue') }}
-        </button>
-      </div>
-    </div>
-
     <Transition name="notice-fade">
       <div v-if="tasks.notice" class="notice-strip" :class="tasks.notice.ok ? 'notice-ok' : 'notice-err'">
         <component :is="tasks.notice.ok ? CheckCircle2 : AlertCircle" :size="12" class="shrink-0" />
@@ -105,44 +77,6 @@ const noticeText = computed(() => {
 
 <style scoped>
 .board { display: flex; flex-direction: column; gap: 12px; }
-
-.board-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  background: linear-gradient(120deg, rgba(108, 92, 231, 0.1), rgba(34, 211, 238, 0.04));
-  padding: 8px 11px;
-}
-.active-chip {
-  border-radius: 999px;
-  background: rgba(34, 211, 238, 0.14);
-  padding: 2px 8px;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--brand-300);
-}
-.board-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--border-soft);
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.05);
-  padding: 5px 10px;
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  transition: all 160ms ease;
-}
-.board-button:hover:not(:disabled) {
-  border-color: rgba(139, 124, 246, 0.5);
-  color: var(--brand-300);
-  background: rgba(108, 92, 231, 0.12);
-  transform: translateY(-1px);
-}
-.board-button:disabled { opacity: 0.38; cursor: not-allowed; }
 
 .notice-strip {
   display: flex;

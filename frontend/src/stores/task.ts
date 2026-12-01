@@ -270,11 +270,11 @@ export const useTaskStore = defineStore('task', {
       }, 3200)
     },
 
-    /** 顶栏按钮：取消两条通道里全部运行中的任务。 */
+    /** 取消全部运行中的任务，并移除全部排队中的任务。 */
     async cancelAll() {
       try {
-        const ok = await bindings.cancelTask()
-        this.flash(ok, ok ? 'task.feedbackCancelAll' : 'task.feedbackNoRunning')
+        const ok = await bindings.cancelAll()
+        this.flash(ok, ok ? 'task.feedbackCancelAll' : 'task.feedbackNoActive')
         await this.refreshBoard()
       } catch (err) {
         this.flash(false, 'task.feedbackFailed', { msg: errorMessage(err) })
@@ -318,10 +318,10 @@ export const useTaskStore = defineStore('task', {
       }
     },
 
-    async clearQueue() {
+    async clearFinished() {
       try {
-        const n = await bindings.clearTaskQueue()
-        this.flash(true, n > 0 ? 'task.feedbackCleared' : 'task.feedbackEmptyQueue', { n })
+        const n = await bindings.clearFinished()
+        this.flash(true, n > 0 ? 'task.feedbackCleared' : 'task.feedbackNoFinished', { n })
         await this.refreshBoard()
       } catch (err) {
         this.flash(false, 'task.feedbackFailed', { msg: errorMessage(err) })
